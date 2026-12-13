@@ -2,6 +2,9 @@
 // web/App.tsx (toasts, the ⌘K palette, Settings sections drawn there, sidebar, footer), web/settingssearch.ts (row labels),
 // web/main.tsx, surface.tsx, ui.tsx, Page.tsx, KeyHint.tsx, Dividers.tsx, RowMenu.tsx, AllowMac.tsx.
 export const DE_APP: Record<string, string> = {
+  'An earlier task didn’t start.': 'Eine frühere Aufgabe konnte nicht gestartet werden.',
+  'Reopen New task to recover the saved draft.': 'Öffne „Neue Aufgabe“ erneut, um den gespeicherten Entwurf wiederherzustellen.',
+  'Send or clear this draft, then reopen New task to recover the previous one.': 'Sende oder lösche diesen Entwurf und öffne „Neue Aufgabe“ erneut, um den vorherigen Entwurf wiederherzustellen.',
   'Hid {name} in the sidebar': '{name} in der Seitenleiste ausgeblendet',
   'Showed {name} in the sidebar': '{name} in der Seitenleiste eingeblendet',
   '{name} hidden from the sidebar. ⌘K › Sidebar: show {name} brings it back.': '{name} ist aus der Seitenleiste ausgeblendet. ⌘K › Seitenleiste: {name} zeigen holt es zurück.',

@@ -41,6 +41,7 @@ import { SoundPick } from "./SoundPick.tsx";
 import { agentCommandAllowed, agentTarget, openOnRaise } from "./stayput.ts";
 import { clearShown, ensureWebPush, onWebPushOpen } from "./webpush.ts";
 import { PROJECT_SETTINGS, ProjectPage } from "./ProjectPage.tsx";
+import { type Draft, readWaiting, saveWaiting } from "./newdraft.ts";
 import { NEW_TASK_FOCUS, NewSession, newTaskId, openRepeat, type NewTask } from "./NewSession.tsx";
 import { cancelableVoice, retryableVoice, type Recording } from "./voice.ts";
 import { joinSaid, type Dictated } from "./voicetext.ts";
@@ -492,8 +493,12 @@ export function App() {
   useEffect(() => {
     if (!creating) setNewTaskProject(null);
   }, [creating]);
-  // A new task whose create failed in the background: the composer opens again with the draft and this error.
-  const [createError, setCreateError] = useState<string | null>(null);
+  // A late failure or Undo must not write over the next task's draft.
+  const [waiting, setWaiting] = useState(readWaiting);
+  useEffect(() => saveWaiting(waiting), [waiting]);
+  const takeDraft = useCallback((draft: Draft) => {
+    setWaiting((list) => list.filter((d) => d !== draft));
+  }, []);
   const [help, setHelp] = useState(false);
   // Report a bug (web/BugReport.tsx): open with its picture, taken before the dialog shows.
   const [report, setReport] = useState<ReportOpen | null>(null);
@@ -1555,12 +1560,16 @@ export function App() {
   const startTask = useCallback(
     ({ task: t, text, create, voice, project }: NewTask) => {
       setCreating(false);
-      setCreateError(null);
       setEvents((all) => (all[t.id] ? all : { ...all, [t.id]: [] }));
       setTab("working");
       openOnSelect.current = t.id;
       setSelected(t.id);
       noteSent();
+      const bringBack = (error?: string) => {
+        if (text) setWaiting((list) => [...list, { text, project: project ?? null, error }]);
+        else if (error) flash(error); // Voice only: there are no words to recover.
+        setCreating(true);
+      };
       // Z: the agent stops, the task goes, and its text comes back into New task (Tim, 07.12.2026).
       let made: Promise<unknown> = Promise.resolve();
       record(tr("Started the new task {title}", { title: quote(t.title || text) }), async () => {
@@ -1570,31 +1579,17 @@ export function App() {
         await api.action(t.id, "delete");
         setTasks((l) => l.filter((x) => x.id !== t.id));
         setSelected((s) => (s === t.id ? null : s));
-        if (text.trim()) {
-          try {
-            localStorage.setItem("new-draft", text);
-          } catch {
-            // storage blocked
-          }
-          setCreating(true);
-        }
+        if (text.trim()) bringBack();
       });
       made = sendNow(t.id, text, "continue", undefined, () => addNow(t, create), voice);
       made.catch((e: Error) => {
         // Failed: the task goes, the draft comes back in the composer with the error (no "Not sent" bubble left behind).
         if (e instanceof KeptUnsent) forgetUnsent(t.id);
-        try {
-          localStorage.setItem("new-draft", text);
-        } catch {
-          // storage blocked
-        }
-        setNewTaskProject(project ?? null);
-        setCreateError(e.message);
-        setCreating(true);
+        bringBack(e.message);
       });
       return made;
     },
-    [sendNow, addNow, forgetUnsent],
+    [sendNow, addNow, forgetUnsent, flash],
   );
   // Fork: the new task (chat up to the message, the message in its reply box) shows and opens at once.
   const forkTask = useCallback(
@@ -2775,7 +2770,6 @@ export function App() {
   sidebarRef.current = sidebarSort;
   const newProjectTask = (project?: string) => {
     setNewTaskProject(project ?? null);
-    setCreateError(null);
     setCreating(true);
   };
   const saveSidebarRef = useRef<(s: Sidebar) => void>(() => {});
@@ -7287,7 +7281,7 @@ export function App() {
           <>
           {phone && (
             <header className="phone-new-head">
-              <Button variant="ghost" size="sm" className="phone-back" onClick={() => { setCreating(false); setCreateError(null); }} aria-label={tr("Back to the tasks")}>
+              <Button variant="ghost" size="sm" className="phone-back" onClick={() => setCreating(false)} aria-label={tr("Back to the tasks")}>
                 <I.back />
                 <span>{tr("Tasks")}</span>
               </Button>
@@ -7295,11 +7289,9 @@ export function App() {
             </header>
           )}
           <NewSession
-            onCancel={() => {
-              setCreating(false);
-              setCreateError(null);
-            }}
-            error={createError}
+            onCancel={() => setCreating(false)}
+            waiting={waiting}
+            onTake={takeDraft}
             developer={devOn}
             projects={sidebarSort.projects}
             initialProject={newTaskProject}
