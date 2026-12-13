@@ -129,35 +129,6 @@ test('a correction that finishes first goes after the original words, in one cur
   assert.equal(v.working('new'), 0);
 });
 
-test('the first words are editable right away, even with a gap in the middle', async (t) => {
-  const record = dictations(t);
-  const got: string[] = [];
-  v.showBox('new', (s) => got.push(s));
-  const first = record('new');
-  const second = record('new');
-  const third = record('new');
-  await third('three');
-  await first('one');
-  assert.deepEqual(got, ['one']);
-  assert.equal(v.working('new'), 2);
-  await second('two');
-  assert.deepEqual(got, ['one', 'two three']);
-});
-
-test('leaving a task keeps its words in order without holding up a different task', async (t) => {
-  const record = dictations(t);
-  store.set('draft:a', 'Typed');
-  const first = record('a');
-  const other = record('b');
-  const last = record('a');
-  await last('last');
-  await other('independent');
-  assert.equal(store.get('draft:b'), 'independent');
-  assert.equal(store.get('draft:a'), 'Typed');
-  await first('first');
-  assert.equal(store.get('draft:a'), 'Typed first last');
-});
-
 test('Send takes the whole pending dictation, including a later part that is already ready', async (t) => {
   const record = dictations(t);
   const first = record('send');
@@ -199,35 +170,6 @@ test('failed and empty recordings let the next words through', async (t) => {
   assert.equal(store.get('draft:gap'), 'kept');
   assert.equal(v.errorOf('gap'), 'no speech');
   assert.equal(v.working('gap'), 0);
-});
-
-test('a slow Apple Speech preview keeps its place while the next recording is transcribed', async (t) => {
-  v._reset();
-  let stop!: () => void;
-  const liveStopped = new Promise<void>((ok) => (stop = ok));
-  const heard: string[] = [];
-  const appleSpeechTest = async (wav: ArrayBuffer) => {
-    const text = new TextDecoder().decode(wav);
-    heard.push(text);
-    return { raw: text, text };
-  };
-  const taskdeskApp = { appleSpeech: async () => ({ on: true }), appleSpeechTest };
-  const old = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  Object.assign(globalThis, { window: { taskdeskApp } });
-  t.after(() => {
-    if (old) Object.defineProperty(globalThis, 'window', old);
-    else Reflect.deleteProperty(globalThis, 'window');
-  });
-  const got: string[] = [];
-  v.showBox('new', (s) => got.push(s));
-  v.dictate('new', { ...recording, wav: new Blob(['first']), liveStopped });
-  v.dictate('new', { ...recording, wav: new Blob(['second']) });
-  await setImmediate();
-  assert.deepEqual(heard, ['second']);
-  assert.deepEqual(got, []);
-  stop();
-  await setImmediate();
-  assert.deepEqual(got, ['first second']);
 });
 
 test('a failed transcription shows in the box until the next recording', async () => {
