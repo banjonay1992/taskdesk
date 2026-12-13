@@ -4,9 +4,8 @@ import { withFace } from "./botface.ts";
 import { BotFace, parseFace } from "./BotFace.tsx";
 import { deferSend, keptKey, RefChips, useAttachments } from "./Attach.tsx";
 import { dropRef, goneRefs, imageRef, insertRef, parseFileLine, refParts } from "./imagerefs.ts";
-import { DictationState, useDictation, useVoice, VoiceBar, VoiceError, VoiceHead, VoiceLive, VoiceMic, VOICE_CANCEL, VOICE_RETRY, isVoiceCancelKey, isVoiceKey, isVoiceRetryKey } from "./Voice.tsx";
-import { around, dictate, insertAt, showBox, takeWorking, type Dictated } from "./voicetext.ts";
-import { watchDictationEdits } from "./dictlearn.ts";
+import { DictationState, useDictationBox, useVoice, VoiceBar, VoiceError, VoiceHead, VoiceLive, VoiceMic, VOICE_CANCEL, VOICE_RETRY, isVoiceCancelKey, isVoiceKey, isVoiceRetryKey } from "./Voice.tsx";
+import { around, dictate, takeWorking, type Dictated } from "./voicetext.ts";
 import { cancelableVoice, retryableVoice, type Recording } from "./voice.ts";
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { newMarkIndex, readSeen, saveSeen, seenNow } from "./newmark.ts";
@@ -2154,36 +2153,8 @@ export function Chat(props: {
     if (rec) dictate(task.id, rec, around(el, document.activeElement === el));
   };
   const voice = useVoice(toBox);
-  const dictation = useDictation(task.id);
+  const dictation = useDictationBox(task.id, composerRef, setDraft);
   const liveText = [dictation.preview, voice.live].map((s) => s.trim()).filter(Boolean).join(" ");
-  // A text that is ready goes in where the cursor is (else at the end); with the box closed or another task open it
-  // goes into this task's saved draft (voicetext.ts).
-  useEffect(() => {
-    let stopLearn: (() => void) | null = null;
-    const off = showBox(task.id, (said) => {
-      const el = composerRef.current;
-      const trimmed = said.trim();
-      setDraft((cur) => {
-        const at = el && document.activeElement === el ? el.selectionStart : cur.length;
-        const r = insertAt(cur, at, said);
-        const spanStart = r.caret - trimmed.length;
-        requestAnimationFrame(() => {
-          const box = composerRef.current;
-          if (!box) return;
-          if (document.activeElement === box) box.setSelectionRange(r.caret, r.caret);
-          if (trimmed && spanStart >= 0 && box.value.slice(spanStart, r.caret) === trimmed) {
-            stopLearn?.();
-            stopLearn = watchDictationEdits(box, spanStart, trimmed, (words) => void api.speechLearn(words).catch(() => {}));
-          }
-        });
-        return r.text;
-      });
-    });
-    return () => {
-      stopLearn?.();
-      off();
-    };
-  }, [task.id]);
   const sendDictated = (take: Dictated) => {
     const typed = withQuote(draft.trim(), quote);
     // The reply box stays open for the next message (esc leaves it), unless the reply decided a waiting task (App's `decided` closes it).
